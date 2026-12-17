@@ -14,3 +14,6 @@ firmware/sdkconfig
 firmware/sdkconfig.old
 firmware/.clangd
 esp-idf
+
+.vscode/
+firmware/.vscode/
