@@ -1,0 +1,77 @@
+{
+  "seq": 0,
+  "savedAt": "2026-12-17T08:09:45.250Z",
+  "details": {
+    "id": "esp32-i2csht31-i2c-mxra3qq2",
+    "name": "ESP32 I2CSHT31 I2C",
+    "description": "“我想基于 ESP32，制作一个温湿度监测仪，使用 I2C接口的SHT31 传感器采集温湿度，并通过 I2C 接口的 SSD1306 OLED 屏幕 实时显示数据。可以实现吗",
+    "chip": "esp32",
+    "emulatorSupported": true,
+    "deviceDataNote": "A value that differs per physical device and that the user must supply when flashing — an API key, a token, a server address — goes in the spec's `deviceData`: [{ key, label, description, type?: \"data\" | \"file\", required? }] (key: letters, digits and _, at most 15). Never the value itself: the flash page asks the user for it and writes it to the device, and the firmware reads it there. `description` tells the firmware writer what the code does with it. A selected framework's own credentials (Wi-Fi, a broker, a cloud certificate) are already covered by that framework's own onboarding — its console setup or flash-time fields in this file — do not declare them again.",
+    "timezoneNote": "If the product does anything by the local time of day (a schedule, a night window, a daily limit, timestamps a person reads), ask where the device will live and record that place's IANA zone name in the spec as `timezone: { iana: \"<Area/City>\" }`. A product that never uses the time of day has no timezone at all. A rule \"X for more than N minutes during a window\" holds at any moment both are true — the N minutes may have begun before the window opened — and a window that crosses midnight (22:00–06:00) is one window. The host fills in `timezone.posix` — the POSIX TZ string the firmware sets with setenv(\"TZ\") (the sntp_time block's `tz`) — and refuses a name that is not a real zone. Never a fixed UTC offset: it is wrong for half the year wherever clocks change.",
+    "flashingNote": "The person tries a build with the Run button at the top of this product's page, the page they are on while they talk to you, so never give a web address for it or for the site. Run offers two places. Virtual device: the build runs in their browser with the parts on the drawing, no board needed, on any chip where `emulatorSupported` in this file is true (when the field is absent the chip was chosen after this file was written: say neither that there is a virtual device nor that there is none, Run shows what is offered); pairing with a phone app needs a real board. My board: in Chrome, Edge or Firefox 151+ on a computer, over USB — there are no tools to install. The device the pipeline tests on is its own; the person has not seen the build run until they press Run. The product stays in their account, under My products, after they close the page.",
+    "networkNote": "No selected framework joins a home Wi-Fi network, so this product has no internet: no network time, no cloud, no phone app over the internet. If the person wants one of those, there are two ways — say both and let them choose: a framework that brings Wi-Fi and its own setup (MQTT, RainMaker, AWS IoT, …, each with its account or broker), or plain Wi-Fi with the network, setup and service written for this product beyond the catalog (no extra account, more firmware to build and test). Do not specify a network feature without one of them chosen.",
+    "idfVersion": "6.2.0-dev (master @ e9da155)",
+    "frameworks": [
+      "display"
+    ],
+    "display": {
+      "version": "9.5",
+      "facts": {
+        "network": "A display brings no network: on its own, the product has no Wi-Fi, no phone app and no remote control, so the screen is the only way to see or change anything.",
+        "screen": "By default each device in the product appears as a card in one scrolling list, with its name and current state: an on/off switch for a light, a reading for a sensor, the temperature and a 5–35 °C setpoint slider for a thermostat.",
+        "scene": "A product whose spec describes its own screens — a clock, a dashboard, a countdown, pages that cycle — gets exactly that design instead of device cards (`ui: scene` beside `frameworks: [display]` in template.yaml): text at any size in the bundled Outfit typeface, shapes, rings, charts, animated changes, and a tap anywhere.",
+        "scene_objects": "A scene is composed only from ESP-GSP's own object types (label, container, shape, image incl. PNG and SVG, arc, progress, chart, needle, clock, slider, toggle, button, list, table, grid, tabview, carousel and more; `gspc schema` lists them all) and reusable groups of them; a new object type cannot be written, and only an `image` with `canvas: draw` takes pixels drawn by C.",
+        "scene_or_lvgl": "Choose scene mode for a design of text, shapes, gauges, charts, images and animated changes; a product that needs drawing GSP has no object for (many moving sprites, a hand-drawn gauge, a map, a per-pixel effect) stays on the default LVGL path (no `ui:` line), where product code can draw anything with LVGL's canvas and widgets.",
+        "scene_limits": "Scene mode cannot be combined with device types that render cards; it needs a board whose definition declares its screen (run on the ESP-Mosaico, M5Stack CoreS3 and Dial) or a catalog panel block wired to a devkit (ILI9341, ST7789, CO5300, EK79007; FT5x06 or CST92xx touch), and the generated tree's scenes/README.md says how a scene is written and driven.",
+        "big_text": "On the default cards path, text at any size comes from the bundled Outfit typeface: app_display_font(px) and app_display_font_light(px) (app_display.h) return an LVGL font at that pixel size, so a 120-pixel readout is a font, never a scaled label; Montserrat 8-48 is compiled in as well.",
+        "icons": "On the default cards path, icons at any size come from Google's Material Symbols — the 283 named in app_display_icons.h (Wi-Fi, battery, thermostat, weather, lock, bell, media controls, appliances, the six chess pieces and more): a label of its own with text APP_ICON_<NAME> and app_display_icon_font(px), so an icon is never hand-drawn from shapes; an icon not in that list is not in the image.",
+        "icon_colours": "An icon draws in one colour; app_display_icon_font_filled(px) is the same shape filled, so a filled icon under an outlined one in another colour makes a two-colour icon, as a chess piece with a light body and a dark outline is APP_ICON_CHESS_KNIGHT in both fonts.",
+        "scene_touch": "In scene mode app_display_on_touch() fires only when the touch controller's interrupt line is wired (the M5Stack CoreS3's is not); a full-screen button with a callback in the scene catches a tap on any touch screen.",
+        "scene_chips": "Scene mode is not available on the ESP32-H2; a display product there uses device cards.",
+        "touch": "Controls on the cards work only with a touch panel; on a screen with no touch layer the cards show state but cannot change it.",
+        "live": "A card updates by itself when the state changes another way, such as a button on the device.",
+        "units": "Temperatures are shown in °C only.",
+        "panel": "A board with its own screen uses that screen; otherwise the wired screen must be one the catalog drives: a 240x320 ILI9341 SPI screen (touch with an FT5x06/FT6x36), an ST7789 SPI screen (240x240, 240x320, 135x240 and similar), a 480x480 CO5300 with CST9220 touch, or the ESP32-P4 board's 7-inch 1024x600 screen, which has no touch yet.",
+        "corners": "The ESP-Mosaico's 480x480 panel has rounded corners of about 60 px radius and the M5Stack Dial's is a circle: keep text and touch targets inside the visible mask near the corners, not behind a blanket inset on every edge.",
+        "not_shown": "Remotes and switches (scene button, dimmer remote, colour remote, on/off light switch), doorbell, chime, heat pump and a few controller types have no card.",
+        "any_touch": "Every touch of the screen, wherever it lands, calls app_display_on_touch() (app_display.h) before any object sees it, so waking a dimmed screen or switching views on a tap needs only that function — objects of the product's own, even full-screen ones, cannot swallow it.",
+        "screen_on": "The screen and backlight come on at boot and stay on; nothing dims or sleeps unless the spec asks for it.",
+        "taps": "When the screen shows device cards, every tap on the card list also reaches the screen itself (the list passes clicks up so a screen-level handler sees them), so product code handles a tap on the screen or on its own objects, never both, or each tap is handled twice."
+      }
+    },
+    "firmwareFacts": {
+      "console": "Every product has a serial console over its USB port with three built-in commands: `reboot`, `mem` (free memory) and `factory_reset` (erases every saved setting — Wi-Fi, pairing, calibration — and reboots).",
+      "reset_controls": "A factory reset WITHOUT the console is not built in; when the owner wants one, it is one of three catalog behaviours — hold a button for a few seconds (factory_reset_long_press), hold two buttons together (factory_reset_button_combo), or power it off and on several times quickly (factory_reset_power_cycle, for a sealed device).",
+      "factory_reset_hook": "To clear more on a factory reset (the product's own NVS namespaces or partitions, such as values loaded from the fctry partition), product code defines void app_factory_reset_hook(void) (app_utils.h) in a file under components/app_logic: every factory reset, console or button or power cycle, runs it before erasing. A product never registers another factory_reset command.",
+      "factory_reset_hold_feedback": "For feedback while a factory-reset button is held (an LED full blue, then normal if released early), product code defines void app_factory_reset_hold_started(void) and void app_factory_reset_hold_cancelled(void) (app_utils.h) in components/app_logic; it never unregisters or re-registers the button block's callbacks, so its short press and its reset keep working.",
+      "param_unchanged_write": "app_driver_set_param of the value a param already holds is not notified, so a steady reading looks like a dead sensor: to know a sensor is alive, read its driver's status param (e.g. ds18b20 status_param) or app_driver_param_written_us(id) (esp_timer time of its last write, unchanged ones included), never value changes.",
+      "instance_frameworks": "A composed device type is this device on EVERY selected framework: a light composed only to draw a card on the screen or the web page is also announced to Matter, Home Assistant or RainMaker as a light the device is. To keep an instance to some frameworks, give it frameworks: [display] (or [webui], …) in template.yaml beside block, prefix and cfg.",
+      "param_guard": "A listener cannot refuse a write: the hardware switched before it is told. An interlock (E-stop, allowed hours, never heat mid-cook, a range) is app_driver_set_guard(param, fn, ctx) from app_logic_init(): fn sees the value before it is committed or applied, returns false to refuse or clamps *val; a refused write returns ESP_ERR_NOT_ALLOWED and its source is told the real value.",
+      "param_listener_task": "A param listener runs on the task that wrote the param (sensor poll, MQTT, web server, console, Matter), so listeners run at the same time: a product decision that reads several params and writes one must run through app_driver_run_serialized(decide, arg) from the listener, never in it and never under a product mutex held across app_driver_set_param (deadlocks with Matter/LVGL).",
+      "product_build_dependencies": "To give product code in components/app_logic another component (esp_http_client, json, …), list it in components/app_logic/product.cmake as set(PRODUCT_PRIV_REQUIRES <component> …); never edit the generated app_logic/CMakeLists.txt, which generating the tree rewrites (the engine never writes product.cmake).",
+      "product_params": "A param only product code uses (a setpoint, a mode, a counter) is declared in template.yaml params:, name to type (params: { APP_DRIVER_PARAM_SETPOINT: i16 }; types bool/u8/i16/u16/u32, a fraction scaled, e.g. tenths in i16); it joins the param enum like any block param. Never #define, #undef or redefine APP_DRIVER_PARAM_* or APP_DRIVER_PARAM_MAX in product code."
+    },
+    "interpretation": {
+      "unsure": "No network or display-UI method is mentioned beyond the on-board OLED; power source and enclosure are unspecified."
+    },
+    "chosen": {
+      "board": {
+        "id": "esp32-devkitc",
+        "name": "ESP32-DevKitC"
+      },
+      "parts": [
+        {
+          "key": "aht20",
+          "name": "Temp/humidity (AHT20)"
+        },
+        {
+          "key": "oled",
+          "name": "OLED display"
+        }
+      ]
+    },
+    "chosenNote": "The person chose these themselves in the create chat: the board they picked and the parts they ticked or added. They are decisions, not hints: use exactly these (a part key names the catalog part), do not substitute a similar part or ask again which board or part. Parts under `interpretation` are different: words in the description the reading noticed, which you still confirm.",
+    "createdAt": "2026-12-17T08:09:44.852Z"
+  }
+}

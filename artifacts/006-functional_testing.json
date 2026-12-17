@@ -1,0 +1,135 @@
+{
+  "agent": "functional_testing",
+  "seq": 6,
+  "savedAt": "2026-12-17T10:08:26.351Z",
+  "report": {
+    "result": "pass",
+    "summary": "Firmware boots clean, drives the SSD1306 and SHT31-D on their two I2C buses, shows live formatted (rounded) readings with the corect 2-line layout, survives reboot/power-cycle and factory_reset; sensor-failure placeholder and OLED-absent paths could not be induced on the emulated parts (unverified).",
+    "report": {
+      "tests": [
+        {
+          "name": "boot check (fresh flash)",
+          "category": "boot",
+          "result": "pass",
+          "did": "Flashed the current build and read the serial log from reset to 'firmware started'.",
+          "observed": "Clean boot, no panic/abort/watchdog reset/reboot loop. I2C buses initialised, OLED reported ready, SHT3x attached on port 0 addr 0x44, boot #1, watchdog enabled, display task started (refresh 2000 ms), console ready at 1200 ms.",
+          "evidence": "I (153) app_driver: SSD1306 OLED screen: 128x64 ready\nI (153) control: SHT3x sht: I2C port 0 addr 0x44\nI (153) diagnostics: Boot #1\nI (153) app_logic: Temperature/humidity monitor display task started (refresh 2000 ms)\nI (1200) app_console: Console ready. Type 'help' for commands.\nI (1200) app_main: ZeroCode AI firmware started"
+        },
+        {
+          "name": "temperature & humidity sensing (SHT31-D on its own I2C bus)",
+          "feature": "temp-humidity-sense",
+          "category": "spec",
+          "result": "pass",
+          "did": "Read the virtual SHT31 part and changed temperature/humidity through its inputs, re-reading the screen after each change (22.5/45 -> 28.6/61.8 -> 31.4 -> 33.7 -> 35.2 -> 23.46/45.26 -> 23.44/45.24 -> -5.3/100 -> 22.5/45).",
+          "observed": "The firmware followed every value the sensor presented, on I2C bus 0 (GPIO18 SDA / GPIO19 SCL) at address 0x44.",
+          "evidence": "[INFO  cosim::parts] co-simulation: part sensor (sht31) attached: wired SCL=GPIO19 SDA=GPIO18; drives no pin; answers I2C 0x44 on GPIO 19/18\nI (153) control: SHT3x sht: I2C port 0 addr 0x44\noled after set 28.6/61.8: thumbnail 'T 28.6 C' / 'H 61.8 %'\noled after set 35.2: 'T 35.2 C'\noled after set 22.5/45: 'T 22.5 C' / 'H 45.0 %'"
+        },
+        {
+          "name": "SSD1306 OLED readout on its own I2C bus",
+          "feature": "oled-readout",
+          "category": "spec",
+          "result": "pass",
+          "did": "Read the OLED part after boot and after each sensor change.",
+          "observed": "Screen initialised and ready on I2C bus 1 at 0x3C; the screen text follows the sensor values live.",
+          "evidence": "[INFO  cosim::parts] co-simulation: part oled (ssd1306) attached: wired SCL=GPIO22 SDA=GPIO21; drives no pin; answers I2C 0x3C on GPIO 22/21\nI (153) app_driver: SSD1306 OLED screen: 128x64 ready\noled read: size 128x64, blank false, litPercent 7.7, drawnArea {x:0,y:0,w:94,h:30}, image 'T 22.5 C' / 'H 45.0 %'"
+        },
+        {
+          "name": "screen layout, text format and rounding",
+          "feature": "screen-layout",
+          "category": "spec",
+          "result": "pass",
+          "did": "Set sensor values on both sides of a 0.1 rounding boundary (23.46/45.26 then 23.44/45.24), a negative temperature and full humidity (-5.3 / 100), and read the OLED.",
+          "observed": "Two lines, temperature above humidity, formatted 'T <v> C' / 'H <v> %', rounded to 0.1: 23.46 -> 23.5, 45.26 -> 45.3, 23.44 -> 23.4, 45.24 -> 45.2, -5.3 -> -5.3, 100 -> 100.0. Drawn area starts at (0,0), 30 px tall, 106 px wide at most, i.e. left-aligned at the top with line 2 below, 16 px char height (scale 2).",
+          "evidence": "oled after 23.46/45.26: thumbnail 'T 23.5 C' / 'H 45.3 %'\noled after 23.44/45.24: thumbnail 'T 23.4 C' / 'H 45.2 %'\noled after -5.3/100: drawnArea {x:0,y:0,w:106,h:30}, image 'T -5.3 C' / 'H 100.0 %'\noled at 22.5/45: drawnArea {x:0,y:0,w:94,h:30}, image 'T 22.5 C' / 'H 45.0 %'"
+        },
+        {
+          "name": "screen refresh cadence (2 s) – reviewer notChecked item",
+          "feature": "screen-layout",
+          "category": "review-warning",
+          "result": "unverified",
+          "did": "Set a new sensor temperature and polled the OLED part until the new value appeared (three times, device uptime 53 s, 60 s, 67 s), then re-read the screen after a 25 s pause.",
+          "observed": "Each new value appeared on the screen after less than one cycle (new value read after one 0.5 s wait; old value on a read immediately after the change). Device log confirms the display task was started with refresh 2000 ms. The exact 2000 ms redraw period cannot be measured from the device: the OLED part exposes only the current frame (no timestamp), the firmware logs nothing per redraw, and the host round-trip is ~1.4 s so the screen cannot be sampled finely enough to time a single period.",
+          "evidence": "I (153) app_logic: Temperature/humidity monitor display task started (refresh 2000 ms)\nuptime 60 s + set 33.7 -> immediate oled read still 'T 31.4 C' -> after 0.5 s wait oled reads 'T 33.7 C'\nuptime 67 s + set 35.2 -> immediate oled read still 'T 33.7 C' -> after 0.5 s wait oled reads 'T 35.2 C'"
+        },
+        {
+          "name": "always on, no sleep/dimming",
+          "feature": "usb-power",
+          "category": "spec",
+          "result": "pass",
+          "did": "Observed the screen continuously across the session (uptime 14 s to 67 s on the first boot, after a 25 s idle pause, and after reboots/factory_reset), reading the OLED each time.",
+          "observed": "The screen stayed lit and unchanged (no dimming, no blanking, no sleep) for the whole session; no sleep/dim message or behaviour appeared.",
+          "evidence": "oled read at ~14 s: litPercent 7.7, blank false\noled read after 25 s idle pause: litPercent 7.3, blank false, unchanged content\noled read after reboot: litPercent 7.3, blank false"
+        },
+        {
+          "name": "fully local, no network",
+          "feature": "local-only",
+          "category": "spec",
+          "result": "pass",
+          "did": "Searched the whole device log for Wi-Fi/network activity and reviewed the boot sequence.",
+          "observed": "The firmware performs no network initialisation and never connects to anything; the only readout is the OLED. The only 'WiFi' strings are the emulator host and the partition-table labels.",
+          "evidence": "search wifi|netif|esp_net|wlan|mqtt|sntp over artifacts/device.log: only '[host] MQTT broker for this session...', '[INFO machine] WiFi SoftAP: ... for SSID myssid' (emulator host) and 'boot: 1 nvs WiFi data' / 'boot: 7 fctry WiFi data' (partition labels)\nboot log goes PERIPH_I2C -> BOARD_MANAGER -> app_driver -> control -> diagnostics -> zc_behaviors -> app_logic -> app_console, no netif"
+        },
+        {
+          "name": "restart / power cut recovery",
+          "feature": "usb-power",
+          "category": "failure-mode",
+          "result": "pass",
+          "did": "Issued 'reboot' on the serial console and watched boot until 'firmware started', then read the OLED; also checked the boot counter.",
+          "observed": "Device rebooted cleanly (software reset), OLED reported ready, boot counter incremented from Boot #1 to Boot #2, and the readings came back on the screen with the same sensor values.",
+          "evidence": "I (42980) app_console: Rebooting...\nI (190) app_driver: SSD1306 OLED screen: 128x64 ready\nI (190) diagnostics: Boot reason: software (3)\nI (200) diagnostics: Boot #2\nI (1200) app_main: ZeroCode AI firmware started\noled after reboot: 'T 23.4 C' / 'H 45.2 %' (values return by themselves)"
+        },
+        {
+          "name": "factory_reset console command",
+          "feature": "usb-power",
+          "category": "setup-step",
+          "result": "pass",
+          "did": "Sent the built-in 'factory_reset' console command and watched until 'firmware started', then read the OLED.",
+          "observed": "NVS was erased and the device rebooted; it booted cleanly, OLED ready, boot counter restarted at Boot #1 (NVS erased), and the readings returned on the screen.",
+          "evidence": "W (8290) factory_reset: factory reset: product hook, then erasing NVS\nI (8290) factory_reset: NVS erased - rebooting\nI (190) app_driver: SSD1306 OLED screen: 128x64 ready\nI (190) diagnostics: Boot #1\nI (1170) app_main: ZeroCode AI firmware started\noled after factory_reset: 'T 23.4 C' / 'H 45.2 %'"
+        },
+        {
+          "name": "console commands (mem, uptime, chip, version, help)",
+          "feature": "usb-power",
+          "category": "setup-step",
+          "result": "pass",
+          "did": "Sent 'uptime', 'mem', 'chip', 'version' and 'help' on the serial console.",
+          "observed": "All console commands answered; free heap 282772 bytes, chip ESP32 rev v3.0, firmware zerocode_ai_firmware 1.0.0.",
+          "evidence": "uptime: 0d 00h 00m 12s  (12 s)\nI (11550) MEM: [console] free=282772 min=274236 largest=139264\nchip:     ESP32 rev v3.0  cores=2\nfirmware:    zerocode_ai_firmware / version:     1.0.0"
+        },
+        {
+          "name": "sensor not answering -> '--' placeholders",
+          "feature": "temp-humidity-sense",
+          "category": "failure-mode",
+          "result": "unverified",
+          "did": "Tried to exercise it: list_parts shows the SHT31 virtual part accepts only temperature and humidity values; it has no disconnect/fault input, so a failed SHT31 read cannot be induced on this device.",
+          "observed": "Not observed: the sensor part always acknowledged reads. The placeholder 'T --.- C' / 'H --.- %' path and the WARN/once-a-minute 'SHT3x read failed' log could not be triggered.",
+          "evidence": "list_parts: part sensor inputs values temperature/humidity only; no fault/disconnect control"
+        },
+        {
+          "name": "OLED not answering -> 'panel did not answer' log / screen keeps last frame",
+          "feature": "oled-readout",
+          "category": "failure-mode",
+          "result": "unverified",
+          "did": "Tried to exercise it: the OLED virtual part exposes no inputs (no disconnect/fault), so an absent or non-acknowledging SSD1306 cannot be simulated here.",
+          "observed": "Not observed: only the healthy path ('SSD1306 OLED screen: 128x64 ready') was seen. The 'panel did not answer (<err>) — no ready: init ..., blank flush ...' error path and the rate-limited 'display write failed' warning could not be triggered.",
+          "evidence": "list_parts: part oled inputs {} (none); log shows only 'I (153) app_driver: SSD1306 OLED screen: 128x64 ready'"
+        }
+      ],
+      "observations": [
+        "No error or unexpected warning lines in the whole session; only the expected eFuse virtual-mode warnings, the emulator's 'Panic intercept' configuration lines and the factory_reset WARN line.",
+        "Exact 2 s redraw period not measurable from the device: the OLED part has no timestamp and the firmware logs nothing per redraw; changes were seen to reach the screen within less than one cycle (new value visible after a 0.5 s wait following the change).",
+        "Boot counter: Boot #1 on first boot, Boot #2 after 'reboot'; 'factory_reset' erases NVS so the counter restarted at Boot #1, as expected for an NVS erase."
+      ],
+      "notRun": [
+        "no_reading placeholder ('T --.- C' / 'H --.- %') — same limitation as the sensor-fault test: the emulated SHT31 never fails a read, so the placeholder state and its recovery could not be shown.",
+        "OLED failure-mode log lines — the OLED part cannot be disconnected or faulted in the emulator."
+      ],
+      "deviceInfo": {
+        "chip": "ESP32 rev v3.0, 2 cores, 4 MB flash, MAC 24:0a:c4:00:00:10",
+        "freeHeap": "282772 bytes free (min 274236, largest block 139264)",
+        "bootTime": "~1.2 s from reset to 'firmware started' (console ready at 1200 ms; display task started and OLED ready at ~190 ms)",
+        "connectivity": "none — fully local, no Wi-Fi/network init in firmware"
+      }
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "agent": "code_writing",
+  "seq": 4,
+  "savedAt": "2026-12-17T10:04:03.556Z",
+  "report": {
+    "result": "pass",
+    "summary": "Fixed the three warning findings: deadline-based 2 s redraw, placeholder from age of latest successful poll, and 'ready' logged only when the SSD1306 init+flush succeeded; build and boot clean.",
+    "report": {
+      "changes": {
+        "1) app_logic.cpp redraw cadence (~2.1 s)": "Changed: firmware/components/app_logic/app_logic.cpp monitor_task now runs on a deadline (next_draw_us advanced by DISPLAY_REFRESH_MS=2000 ms; waits until now >= deadline, re-checking after vTaskDelay because pdMS_TO_TICKS rounds down; if a draw overruns its slot the deadline restarts from now so it never bursts). Redraw period is a fixed 2000 ms, draw time (~100 ms at 100 kHz) falls inside the period.",
+        "2) app_logic.cpp placeholder decision": "Changed: firmware/components/app_logic/app_logic.cpp replaces the 'timestamp moved since last redraw' test with an age test: fresh = both written timestamps > 0 && (now_us - max(temp_us, hum_us)) <= READING_STALE_US (1.5 s). Polls are 2000 ms apart and the redraw sits ~500 ms after each poll, so a successful latest poll is ~0.5 s old (shown; unchanged steady readings still count as live because set_param stamps the write time even on unchanged values) while a failed latest poll leaves the timestamps ~2.5 s old -> 'T --.- C' / 'H --.- %', regardless of how many polls fell inside one display interval.",
+        "3) app_driver.cpp unconditional 'ready' log": "Changed: firmware/components/app_driver/app_driver.cpp screen_oled_cmd and screen_oled_flush now return esp_err_t (first failure); zc_screen_driver_init tracks the init-sequence result and the blank flush result and logs 'SSD1306 OLED screen: 128x64 ready' only when both are ESP_OK. Otherwise it logs ESP_LOGE 'SSD1306 OLED screen: panel did not answer (<err>) — no ready: init <ok|failed>, blank flush <ok|failed>' (the rate-limited 'display write failed (...)' warning still fires first). screen_oled_show checks the flush result (already logged, rate-limited).",
+        "info findings": "Not changed, as instructed: boot_count NVS persistence and the fact that the failure-mode edits live in generator-owned files."
+      },
+      "features": {
+        "temp-humidity-sense": "drivers/sht3x on I2C port 0 (SDA GPIO18, SCL GPIO19, 0x44, 100 kHz), single-shot high-repeatability 0x2400 with CRC-8, polled every 2000 ms; TEMP/HUMIDITY published as i16 x100.",
+        "oled-readout": "drivers/oled_ssd1306 on I2C port 1 (SDA GPIO21, SCL GPIO22, 0x3C, 100 kHz), 128x64 init in app_driver_init; 'ready' now logged only when the init sequence and blank flush all acknowledged.",
+        "screen-layout": "app_logic.cpp monitor_task: fixed 2000 ms deadline cadence; clears the frame, draws 'T <temp>.d C' at (0,0) and 'H <hum>.d %' at (0,16), scale 2, then screen_oled_show().",
+        "no_reading": "'T --.- C' / 'H --.- %' whenever the latest poll did not write within 1.5 s (failed or none yet); readings reappear on the next redraw after a successful poll.",
+        "usb-power": "No sleep/dimming; always on.",
+        "local-only": "frameworks: [], no network; OLED is the only readout."
+      },
+      "pins": {
+        "0": "on-board BOOT button claimed by board manager, unused by the application",
+        "18": "I2C port 0 SDA (SHT31-D)",
+        "19": "I2C port 0 SCL (SHT31-D)",
+        "21": "I2C port 1 SDA (SSD1306)",
+        "22": "I2C port 1 SCL (SSD1306)"
+      },
+      "decisions": [
+        "Redraw deadline is fixed at 2000 ms and the poll stays on the bus poll task's own 2000 ms schedule; the display starts 500 ms after app_logic_init so each redraw lands ~500 ms after its poll.",
+        "READING_STALE_US = 1.5 s chosen between the two observable ages (~0.5 s on success, ~2.5 s after one failed poll). A reading counts as live if max(TEMP,HUMIDITY written_us) is within 1.5 s."
+      ],
+      "notBuilt": [],
+      "setup": "None: flash over USB and power via USB; serial console has reboot, mem, factory_reset.",
+      "added": [],
+      "generatedEdits": [
+        "firmware/components/app_driver/app_driver.cpp (generated): screen_oled_cmd/screen_oled_flush return esp_err_t; zc_screen_driver_init logs 'ready' only on full success and ESP_LOGE 'panel did not answer (...)' otherwise; screen_oled_show checks the flush result."
+      ],
+      "templateApplied": true,
+      "blocks": [
+        "peripherals/i2c_bus",
+        "drivers/sht3x",
+        "peripherals/i2c_bus",
+        "drivers/oled_ssd1306",
+        "behaviors/console_uptime",
+        "behaviors/console_chip_info",
+        "behaviors/console_version",
+        "behaviors/console_log_level",
+        "behaviors/console_heap_stats",
+        "behaviors/boot_reason_logger",
+        "behaviors/boot_count",
+        "behaviors/task_watchdog"
+      ],
+      "filesCreated": [],
+      "filesModified": [
+        "firmware/components/app_logic/app_logic.cpp",
+        "firmware/components/app_driver/app_driver.cpp"
+      ],
+      "managedComponents": [
+        "espressif/button (~4.2.0)",
+        "espressif/esp_board_manager (~0.7.6)"
+      ]
+    }
+  }
+}

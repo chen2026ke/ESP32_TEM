@@ -1,0 +1,121 @@
+{
+  "writer": "product_description",
+  "updatedAt": "2026-12-17T10:31:34.561Z",
+  "spec": {
+    "meta": {
+      "name": "ESP32 Temperature & Humidity Monitor",
+      "description": "An ESP32-DevKitC temperature and humidity monitor: an SHT31-D sensor on I2C is read and the readings are shown live on an SSD1306 128x64 OLED, each device on its own I2C pair. Fully local, USB powered.",
+      "chip": "esp32",
+      "frameworks": []
+    },
+    "features": [
+      {
+        "id": "temp-humidity-sense",
+        "text": "Measures room temperature and humidity with an I2C SHT31-D sensor (address 0x44), on its own I2C pair (SDA GPIO18, SCL GPIO19)",
+        "status": "draft",
+        "source": "user"
+      },
+      {
+        "id": "oled-readout",
+        "text": "Shows the temperature and humidity live on an I2C SSD1306 128x64 OLED screen, on its own I2C pair (SDA GPIO21, SCL GPIO22)",
+        "status": "draft",
+        "source": "user"
+      },
+      {
+        "id": "screen-layout",
+        "text": "Two lines on the screen, temperature above humidity, e.g. 'T 23.4 C' and 'H 45.2 %', refreshed every 2 seconds",
+        "status": "draft",
+        "source": "ai"
+      },
+      {
+        "id": "usb-power",
+        "text": "Powered from a USB charger or power bank, always on (no sleep, no dimming)",
+        "status": "draft",
+        "source": "ai"
+      },
+      {
+        "id": "local-only",
+        "text": "Fully local: no Wi-Fi, no phone app — the screen is the only readout",
+        "status": "draft",
+        "source": "ai"
+      }
+    ],
+    "details": {
+      "purpose": "A desk temperature/humidity monitor. An ESP32-DevKitC reads an SHT31-D temperature/humidity sensor over I2C and shows the room temperature and humidity on a 128x64 SSD1306 OLED. It is fully local and USB powered: plug it in and the two readings are on the screen.",
+      "hardware": {
+        "chip": "ESP32",
+        "board": "ESP32-DevKitC (ESP32-WROOM-32 module; micro-USB)",
+        "parts": [
+          {
+            "id": "sensor",
+            "part": "SHT31-D temperature/humidity module, I2C, address 0x44",
+            "supply": "3.3 V from the board's 3V3 pad",
+            "pins": {
+              "VIN": "board 3V3",
+              "GND": "board GND",
+              "SDA": "board GPIO18",
+              "SCL": "board GPIO19"
+            },
+            "notes": "The owner's module has only these four pins (no ADR/ALR pins). The sensor sits on its own I2C bus (I2C port 0)."
+          },
+          {
+            "id": "oled",
+            "part": "SSD1306 128x64 monochrome OLED module, I2C, address 0x3C",
+            "supply": "3.3 V from the board's 3V3 pad",
+            "pins": {
+              "VCC": "board 3V3",
+              "GND": "board GND",
+              "SDA": "board GPIO21",
+              "SCL": "board GPIO22"
+            },
+            "notes": "The OLED sits on a second, separate I2C bus (I2C port 1). The owner confirmed the module's 7-bit I2C address is 0x3C, which is what the firmware uses (SCREEN_OLED_ADDR 0x3C)."
+          }
+        ],
+        "wiring": "Two independent two-wire buses. SHT31: 3V3, GND, SDA→GPIO18, SCL→GPIO19. OLED: 3V3, GND, SDA→GPIO21, SCL→GPIO22. No other parts, no buttons, no LEDs.",
+        "driving": "Both parts are standard I2C peripherals clocked well inside their ratings (100 kHz is the safe default). The SHT31-D is read by the firmware; the OLED is written by the firmware. The on-board boot button (GPIO0) is not used by the application; the USB serial console carries the built-in console commands and the log."
+      },
+      "behaviour": {
+        "boot": "≈1 s after power is applied the OLED is initialised and the two lines appear; within the first 2 s cycle the first valid reading is on screen. Nothing is shown before the first reading except the placeholder described below.",
+        "sensor_read": "The SHT31-D is read every 2 s (temperature and humidity together).",
+        "display_refresh": "The screen is redrawn every 2 s with the latest reading.",
+        "screen_layout": {
+          "line1": "'T ' + temperature in °C with one decimal + ' C' — e.g. 'T 23.4 C'",
+          "line2": "'H ' + relative humidity in % with one decimal + ' %' — e.g. 'H 45.2 %'",
+          "font": "16x8 pixel-per-character (scale 2) 5x7 font, left-aligned; line 1 at the top of the 128x64 panel, line 2 below it.",
+          "notes": "Values are rounded to 0.1 °C and 0.1 %RH for display; no unit toggle (the SHT31 reports °C)."
+        },
+        "no_reading": "Until the first valid reading, and whenever the most recent read failed, the screen shows 'T --.- C' on line 1 and 'H --.- %' on line 2. It keeps retrying every 2 s and shows the values again as soon as a read succeeds.",
+        "day_to_day": "No interaction: the device runs unattended, updating the two readings every 2 s. No settings, no history, no calibration data are stored; a power cut loses nothing the owner could notice and the device comes back the same (only the diagnostic boot counter persists, see expert_choices.boot_counter).",
+        "power": "USB power from a charger or power bank, always on. No sleep, no dimming, no battery. The board's USB also carries the serial console."
+      },
+      "connectivity": "None. The product is fully local: no Wi-Fi, no cloud, no phone app, no time source. The screen is the only readout.",
+      "composition": "Standalone firmware with no framework selected: the display framework cannot drive an I2C SSD1306 OLED (it drives only the catalog's colour SPI/QSPI panels), so the owner chose to keep the SSD1306 and build without it. The SSD1306 driver draws the two lines directly; the SHT31-D driver publishes the readings.",
+      "onboarding": {
+        "flashing": "Flash over USB from the product page's Run button → My board, in Chrome, Edge or Firefox 151+ on a computer; pick the board's serial port (micro-USB on the ESP32-DevKitC). No tools to install, no account, no Wi-Fi setup, no credentials to enter. If the flash does not start, hold the board's BOOT button (GPIO0), tap EN (reset), release BOOT, then press Run again; after flashing press EN once if the board does not restart by itself.",
+        "serial_console": "The board's USB port provides a serial console with the built-in commands reboot, mem and factory_reset, plus the firmware log.",
+        "after_flashing": "Plug in USB power; within about 2 s the screen shows 'T 23.4 C' / 'H 45.2 %'-style readings. Nothing else to configure."
+      },
+      "factory_reset": "Over the serial console: the built-in 'factory_reset' command erases saved settings and reboots. The product stores no settings of its own, so a factory reset simply reboots it; the readings return by themselves.",
+      "failure_modes": {
+        "sensor_not_answering": "A failed SHT31 read is logged (first failure at WARN, then at most once a minute) and the screen shows the '--' placeholders; it retries every 2 s. When the sensor answers again the readings reappear with no other action.",
+        "oled_not_answering": "The firmware keeps reading the sensor and keeps logging; the screen simply stays as it is (SSD1306 has no way to report a failed write). The serial log names the failed display write (at most once per 60 s), and if the panel does not acknowledge at boot the log says 'panel did not answer' instead of 'ready'.",
+        "power_cut": "On power-up the device boots as on first power-up and re-reads the sensor within 2 s; no settings or readings are kept (only the diagnostic boot counter in expert_choices.boot_counter is restored, which changes nothing the owner sees).",
+        "network": "Not applicable — the product has no network."
+      },
+      "bench_checks": [
+        "The owner confirmed the OLED is at 7-bit I2C address 0x3C, matching the firmware. If the screen ever stays blank while the serial log says the panel did not answer, check the four OLED wires (SDA→GPIO21, SCL→GPIO22, 3V3, GND).",
+        "If the screen shows '--' permanently, check the sensor's four wires: 3V3, GND, SDA→GPIO18, SCL→GPIO19 (SDA and SCL swapped is the usual mistake) and check the serial log for 'SHT3x read failed'."
+      ],
+      "expert_choices": {
+        "read_freshness_threshold": "A reading counts as live if the latest successful SHT31 write is at most 1.5 s old at redraw time (poll 0.5 s earlier on success, 2.5 s after one failed poll). Chosen by the firmware writer so the placeholder follows the outcome of the latest poll.",
+        "first_draw": "The first screen draw happens 500 ms after the display task starts, so each redraw lands ~0.5 s after the 2 s sensor poll.",
+        "boot_counter": "The firmware composes the standard boot_count behaviour: it keeps an NVS boot counter (namespace 'app', key 'bootcount') that increments on every boot and is not cleared by a power cut. This is the only value persisted; there are no user settings, history or calibration data.",
+        "watchdog": "Task watchdog enabled with a 10 s timeout.",
+        "console_extras": "Beyond the built-in reboot, mem and factory_reset, the console also offers uptime, chip, version, log and heap; boot_reason_logger logs the reset reason at every boot.",
+        "log_rate_limit": "A failing SHT31 read logs at WARN on the first failure and then at most once per 60 s; a failing OLED write logs at most once per 60 s.",
+        "oled_absent_log": "When the SSD1306 does not acknowledge the init sequence the log says 'panel did not answer' instead of 'ready'."
+      },
+      "user_supplies": "An ESP32-DevKitC, a 4-pin SHT31-D module, a 4-pin SSD1306 128x64 I2C OLED module, jumper wires, and a USB cable plus a 5 V USB charger or power bank. Flash once from a computer (Chrome/Edge/Firefox 151+) over USB; thereafter any 5 V USB source powers it."
+    }
+  }
+}

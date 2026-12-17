@@ -1,0 +1,12 @@
+dependencies:
+  idf: ">=6.0,<7.0"
+  espressif/button: ~4.2.0
+  espressif/esp_wifi_remote:
+    version: ">=0.7,<2.0"
+    rules:
+      - if: target in [esp32p4]
+  espressif/esp_hosted:
+    version: ">=2.7,<3.0"
+    rules:
+      - if: target in [esp32p4]
+  espressif/esp_board_manager: ~0.7.6

@@ -1,0 +1,21 @@
+{
+  "agent": "product_description",
+  "seq": 9,
+  "savedAt": "2026-12-17T10:31:40.850Z",
+  "report": {
+    "result": "pass",
+    "summary": "Gave the owner the full wiring table (SHT31: 3V3/GND/SDA GPIO18/SCL GPIO19; SSD1306: 3V3/GND/SDA GPIO21/SCL GPIO22) and operating steps (flash via Run → My board, ~2 s to first reading, 2 s refresh, USB power, console commands); added the BOOT/EN flash-recovery step to the spec's onboarding.",
+    "report": {
+      "wiring": {
+        "sht31": "VIN→3V3, GND→GND, SDA→GPIO18, SCL→GPIO19 (I2C port 0)",
+        "oled_ssd1306": "VCC→3V3, GND→GND, SDA→GPIO21, SCL→GPIO22 (I2C port 1, address 0x3C)"
+      },
+      "operations": "Wire, connect micro-USB to a computer, Run → My board (Chrome/Edge/Firefox 151+), pick the serial port, flash, board reboots, OLED shows 'T xx.x C' / 'H xx.x %' within ~2 s, refresh every 2 s; then any 5 V USB charger/power bank; serial console 115200 with reboot/mem/factory_reset/uptime/chip/version/log/heap.",
+      "specChanges": [
+        "onboarding.flashing now names the micro-USB serial port choice and the BOOT+EN download-mode recovery.",
+        "bench check about a possible 0x3D module replaced earlier by a wire check."
+      ],
+      "firmwareChanged": false
+    }
+  }
+}

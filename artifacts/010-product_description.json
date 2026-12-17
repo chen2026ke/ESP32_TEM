@@ -1,0 +1,15 @@
+{
+  "agent": "product_description",
+  "seq": 10,
+  "savedAt": "2026-12-17T11:10:49.663Z",
+  "report": {
+    "result": "pass",
+    "summary": "Explained that the project is a standard ESP-IDF project (firmware/ + artifacts/) and can be opened in VS Code with the ESP-IDF extension (ESP-IDF 6.x, target esp32, open the firmware/ folder); noted it stays in their account and how to copy it locally; no spec or firmware change.",
+    "report": {
+      "answer": "Yes — firmware/ is a standard ESP-IDF CMake project (CMakeLists.txt, main/, components/, sdkconfig, partitions.csv, managed_components via idf_component.yml; built with ESP-IDF 6.2.0-dev master @ e9da155). Open the firmware/ folder in VS Code after installing the Espressif ESP-IDF extension and an ESP-IDF 6.x toolchain; set target esp32 and the serial port; Build/Flash/Monitor or idf.py build / flash monitor. Product code to edit lives in components/app_logic/app_logic.cpp.",
+      "saving": "The product stays in their account under My products; the project files are the working directory (firmware/ and artifacts/). The directory is a git repo; .gitignore excludes firmware/build/, firmware/managed_components/, firmware/sdkconfig and esp-idf/, so a copy re-fetches dependencies on first build (needs internet). There is no export tool on my side — download from the product page.",
+      "specChanged": false,
+      "firmwareChanged": false
+    }
+  }
+}

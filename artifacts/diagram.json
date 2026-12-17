@@ -1,0 +1,141 @@
+{
+  "writer": "product_description",
+  "updatedAt": "2026-12-17T09:14:19.561Z",
+  "diagram": {
+    "schema": "esp-viz/3",
+    "nodes": [
+      {
+        "id": "board",
+        "name": "ESP32-DevKitC",
+        "kind": "board",
+        "ref": "esp32-devkitc",
+        "chips": [
+          {
+            "id": "main",
+            "target": "esp32",
+            "role": "main"
+          }
+        ]
+      },
+      {
+        "id": "sensor",
+        "name": "Temp/humidity (SHT31-D)",
+        "kind": "part",
+        "ref": "sht31"
+      },
+      {
+        "id": "oled",
+        "name": "OLED display (SSD1306 128x64)",
+        "kind": "part",
+        "ref": "oled"
+      }
+    ],
+    "wires": [
+      {
+        "from": {
+          "node": "sensor",
+          "pin": "VIN",
+          "port": "VIN"
+        },
+        "to": {
+          "node": "board",
+          "pin": "3V3",
+          "port": "3V3"
+        },
+        "id": "w1"
+      },
+      {
+        "from": {
+          "node": "sensor",
+          "pin": "GND",
+          "port": "GND"
+        },
+        "to": {
+          "node": "board",
+          "pin": "GND",
+          "port": "GND"
+        },
+        "id": "w2"
+      },
+      {
+        "from": {
+          "node": "sensor",
+          "pin": "SDA",
+          "port": "SDA"
+        },
+        "to": {
+          "node": "board",
+          "pin": "GPIO18",
+          "port": "GPIO18"
+        },
+        "id": "w3"
+      },
+      {
+        "from": {
+          "node": "sensor",
+          "pin": "SCL",
+          "port": "SCL"
+        },
+        "to": {
+          "node": "board",
+          "pin": "GPIO19",
+          "port": "GPIO19"
+        },
+        "id": "w4"
+      },
+      {
+        "from": {
+          "node": "oled",
+          "pin": "VCC",
+          "port": "VCC"
+        },
+        "to": {
+          "node": "board",
+          "pin": "3V3",
+          "port": "3V3"
+        },
+        "id": "w5"
+      },
+      {
+        "from": {
+          "node": "oled",
+          "pin": "GND",
+          "port": "GND"
+        },
+        "to": {
+          "node": "board",
+          "pin": "GND",
+          "port": "GND"
+        },
+        "id": "w6"
+      },
+      {
+        "from": {
+          "node": "oled",
+          "pin": "SDA",
+          "port": "SDA"
+        },
+        "to": {
+          "node": "board",
+          "pin": "GPIO21",
+          "port": "GPIO21"
+        },
+        "id": "w7"
+      },
+      {
+        "from": {
+          "node": "oled",
+          "pin": "SCL",
+          "port": "SCL"
+        },
+        "to": {
+          "node": "board",
+          "pin": "GPIO22",
+          "port": "GPIO22"
+        },
+        "id": "w8"
+      }
+    ],
+    "primaryBoard": "board"
+  }
+}

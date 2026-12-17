@@ -1,0 +1,79 @@
+id: esp32-temp-humidity-monitor
+name: ESP32 Temperature & Humidity Monitor
+description: >-
+  Standalone desk temperature/humidity monitor: SHT31-D on I2C port 0 and an
+  SSD1306 128x64 OLED on I2C port 1 showing the two-line readout.
+keywords: [temperature, humidity, sht31, ssd1306, oled, monitor]
+frameworks: []
+
+params:
+  APP_DRIVER_PARAM_TEMP: i16
+  APP_DRIVER_PARAM_HUMIDITY: i16
+
+instances:
+  # SHT31-D temperature/humidity sensor on its own I2C bus (port 0)
+  - block: peripherals/i2c_bus
+    prefix: SENSOR_BUS
+    cfg:
+      port: 0
+      sda_gpio: 18
+      scl_gpio: 19
+      freq_hz: 100000
+
+  - block: drivers/sht3x
+    prefix: SHT
+    cfg:
+      i2c_port: 0
+      i2c_address: 0x44
+      i2c_freq_hz: 100000
+      poll_interval_ms: 2000
+      temp_param: APP_DRIVER_PARAM_TEMP
+      humidity_param: APP_DRIVER_PARAM_HUMIDITY
+
+  # SSD1306 128x64 OLED on a second, separate I2C bus (port 1)
+  - block: peripherals/i2c_bus
+    prefix: OLED_BUS
+    cfg:
+      port: 1
+      sda_gpio: 21
+      scl_gpio: 22
+      freq_hz: 100000
+
+  - block: drivers/oled_ssd1306
+    prefix: SCREEN
+    cfg:
+      i2c_port: 1
+      i2c_address: 0x3C
+      i2c_freq_hz: 100000
+
+  - block: behaviors/console_uptime
+    prefix: CON_UPTIME
+    cfg: {}
+  - block: behaviors/console_chip_info
+    prefix: CON_CHIP
+    cfg: {}
+  - block: behaviors/console_version
+    prefix: CON_VER
+    cfg: {}
+  - block: behaviors/console_log_level
+    prefix: CON_LOG
+    cfg: {}
+  - block: behaviors/console_heap_stats
+    prefix: CON_HEAP
+    cfg: {}
+
+  - block: behaviors/boot_reason_logger
+    prefix: BOOT_REASON
+    cfg: {}
+  - block: behaviors/boot_count
+    prefix: BOOT_CNT
+    cfg:
+      nvs_namespace: app
+      nvs_key: bootcount
+  - block: behaviors/task_watchdog
+    prefix: WDT
+    cfg: {}
+
+product_metadata:
+  vendor_name: ZeroCode AI
+  product_name: ZeroCode Temperature & Humidity Monitor

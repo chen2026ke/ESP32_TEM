@@ -1,0 +1,242 @@
+{
+  "agent": "code_review",
+  "seq": 3,
+  "savedAt": "2026-12-17T10:02:53.911Z",
+  "report": {
+    "result": "pass",
+    "summary": "Firmware matches the spec's sensing, layout, pins and failure logging; three warning-level timing/logging deviations (≈2.1 s redraw, stale value instead of '--.-' in a double-poll window, unconditional 'display ready' log), no critical findings.",
+    "report": {
+      "features": {
+        "temp-humidity-sense": {
+          "verdict": "works",
+          "path": "control.cpp:150 app_driver_poll_every(&sht_sht3_poll_cb, NULL, SHT_SHT3_POLL_MS=2000) -> control.cpp:118 sht_sht3_read (0x2400 single-shot, CRC-8) -> control.cpp:121,123 app_driver_set_param(APP_DRIVER_PARAM_TEMP/HUMIDITY, i16 x100); bus I2C port 0 SDA18/SCL19 0x44 created by board manager (gen_board_periph_config.c, esp_bmgr_i2c_zc_0_cfg)"
+        },
+        "oled-readout": {
+          "verdict": "works",
+          "path": "app_main.cpp:56 app_driver_init -> app_driver.cpp:203 zc_screen_driver_init: screen_i2c_attach(port 1, 0x3C) -> SSD1306 init sequence (:214) -> flush (:216); bus I2C port 1 SDA21/SCL22 created by board manager (esp_bmgr_i2c_zc_1_cfg)"
+        },
+        "screen-layout": {
+          "verdict": "works",
+          "path": "app_logic.cpp:80 app_logic_init -> xTaskCreate(monitor_task) (:81) -> app_logic.cpp:37-40 screen_oled_fill(0,0,128,64,0), screen_oled_text(0, 0, 2, 'T 23.4 C'), screen_oled_text(0, 16, 2, 'H 45.2 %'), screen_oled_show -> app_driver.cpp:126 flush; rounding in fmt_reading (:27-33); placeholder branch app_logic.cpp:71-72"
+        },
+        "usb-power": {
+          "verdict": "works",
+          "path": "no sleep/dimming code anywhere (app_logic.cpp monitor_task, app_driver.cpp); display stays on after SSD1306 0xAF at app_driver.cpp:214; no battery handling"
+        },
+        "local-only": {
+          "verdict": "works",
+          "path": "template.yaml frameworks: [] and main/app_main.cpp:46-48 empty framework-init slot; no wifi/network init in any file; the only output is screen_oled_* (app_logic.cpp:37-40)"
+        }
+      },
+      "findings": [
+        {
+          "severity": "warning",
+          "feature": "screen-layout",
+          "file": "firmware/components/app_logic/app_logic.cpp",
+          "line": 76,
+          "description": "The display is redrawn every 2 s + the draw time, not every 2 s: the loop calls draw_screen (which blocks ~100 ms sending the 1 KB frame at 100 kHz) and only then vTaskDelay(2000). The redraw period is therefore ~2.1 s and slides against the 2 s sensor poll instead of staying 'just after each poll' (writer's decision).",
+          "failureScenario": "Device runs normally. Every redraw costs ~100 ms of I2C (screen_oled_show -> 8 pages at 100 kHz), so the ticks land at ~0.5 s, 2.6 s, 4.7 s, 6.8 s ...; after 20 cycles (~40 s) the redraw is nearly a full 2 s behind the poll, so the screen shows a reading that is up to ~2 s older than the sensor's latest, and the redraw cadence is 2.1 s rather than the spec's 2 s.",
+          "evidence": "app_logic.cpp:37-40 draw_screen(...) then app_logic.cpp:76 vTaskDelay(pdMS_TO_TICKS(DISPLAY_REFRESH_MS)) (free-running, not deadline-based); drivers/oled_ssd1306 fact 'refresh': \"One _show sends the whole 1 KB frame over I2C (about 25 ms at 400 kHz, 100 ms at 100 kHz)\".",
+          "suggestedChange": "The screen must be redrawn on a fixed 2 s cadence (period 2000 ms, not 2000 ms + draw time), so the redraw stays in step with the 2 s sensor poll."
+        },
+        {
+          "severity": "warning",
+          "feature": "screen-layout",
+          "file": "firmware/components/app_logic/app_logic.cpp",
+          "line": 58,
+          "description": "The 'most recent read failed' test looks only at whether the written timestamp changed since the previous display tick. Because the redraw interval (~2.1 s) is longer than the poll period (2 s), one display interval every ~20 cycles contains two polls; if the first of those succeeded and the second failed, the timestamp has moved and the screen shows the earlier reading instead of the '--.-' placeholders for one cycle.",
+          "failureScenario": "Display tick at T. Poll at T+20 ms succeeds (23.4 C / 45.2 %). Sensor is unplugged; poll at T+2020 ms fails. Display tick at T+2100 ms: temp_us/hum_us differ from the previous snapshot, so fresh=true and the screen shows 'T 23.4 C' / 'H 45.2 %' although the most recent read failed. Spec: 'whenever the most recent read failed, the screen shows T --.- C / H --.- %'. Corrected only at the next tick (~T+4200 ms).",
+          "evidence": "app_logic.cpp:53-64: temp_us/hum_us = app_driver_param_written_us(...); fresh = temp_us > 0 && hum_us > 0 && (temp_us != prev_temp_us || hum_us != prev_hum_us); if (fresh) { ...show values... } else { ...placeholders... }",
+          "suggestedChange": "The placeholder must follow the outcome of the latest poll, not whether a timestamp moved since the last redraw (e.g. compare the written time against now, or carry the driver's last-read result)."
+        },
+        {
+          "severity": "warning",
+          "feature": "oled-readout",
+          "file": "firmware/components/app_driver/app_driver.cpp",
+          "line": 217,
+          "description": "The boot init logs 'SSD1306 OLED screen: 128x64 ready' unconditionally after the init sequence and the blank flush, even when every I2C transfer to the panel failed (wrong address 0x3D, panel absent, SDA/SCL swapped). The new error log fires first, then the 'ready' line contradicts it.",
+          "failureScenario": "OLED module strapped to 0x3D (the spec's own bench check). screen_oled_cmd/transmit at :107 and :120 return errors, screen_oled_log_err logs 'SSD1306 screen: display write failed (command): ...' once, and then app_driver.cpp:217 still prints 'SSD1306 OLED screen: 128x64 ready'. The person reading the serial console is told the screen is ready while it never acknowledged a byte.",
+          "evidence": "app_driver.cpp:214-217: for (...) screen_oled_cmd(init[i]); memset(...); screen_oled_flush(); ESP_LOGI(TAG, \"SSD1306 OLED screen: 128x64 ready\", \"\"); with no check of any transmit result (returned only via screen_oled_log_err at :20-27).",
+          "suggestedChange": "The 'ready' line must only be logged when the init commands and blank flush all succeeded; on failure the log must say the panel did not answer."
+        },
+        {
+          "severity": "info",
+          "feature": "usb-power",
+          "file": "firmware/components/app_logic/diagnostics.cpp",
+          "line": 53,
+          "description": "boot_count (composed template behavior) increments and commits an NVS boot counter in namespace 'app' on every boot, while the spec's day_to_day says 'Nothing is stored — no settings, no history, no calibration data'. Harmless to the readings, but it is a persisted value the spec does not ask for.",
+          "failureScenario": "Every power-up writes NVS (namespace 'app', key 'bootcount'), so the device does persist one item across power cuts, contrary to 'Nothing is stored'. Nothing the person sees changes.",
+          "evidence": "diagnostics.cpp:53-68 (nvs_open(\"app\"), nvs_set_u32(\"bootcount\"), nvs_commit); template.yaml instance behaviors/boot_count.",
+          "suggestedChange": "Either the product stores nothing at all, or the spec notes the boot counter."
+        },
+        {
+          "severity": "info",
+          "file": "firmware/components/app_driver/app_driver.cpp",
+          "line": 20,
+          "description": "The two failure-mode features the spec asks for (rate-limited SHT3x failure log, naming a failed display write) are correct, but both live in generator-owned files (app_driver.cpp from drivers/oled_ssd1306, control.cpp from drivers/sht3x). Re-running the generator from template.yaml rewrites both files and silently drops the rate limit and the transmit error checks; there was no product-code hook to do it elsewhere (the oled API returns void, the poll callback is generated).",
+          "failureScenario": "Tree regenerated from template.yaml -> control.cpp logs 'SHT3x read failed' every 2 s again and app_driver.cpp ignores transmit results, so the spec's failure_modes no longer hold.",
+          "evidence": "app_driver.cpp:20-27,107-108,120-121; control.cpp:126-135; both files are block-generated slots (drivers/oled_ssd1306 driver_statics/driver_init, drivers/sht3x logic_statics).",
+          "suggestedChange": "The product expert should know these two spec behaviours depend on edits to regenerated files and need re-applying (or a block-level change) if the tree is regenerated."
+        }
+      ],
+      "additions": [
+        {
+          "what": "Composed template behaviors: console_uptime/chip_info/version/log_level/heap_stats commands, boot_reason_logger, boot_count (NVS 'app'/'bootcount'), task_watchdog (10 s)",
+          "declared": true,
+          "againstDeclined": false,
+          "correct": true
+        },
+        {
+          "what": "INFO log line at display task start: 'Temperature/humidity monitor display task started (refresh 2000 ms)'",
+          "declared": true,
+          "againstDeclined": false,
+          "correct": true
+        },
+        {
+          "what": "Board manager's boot_button device active on GPIO0 (input, pull-up, no callbacks) — spec says the boot button is not used by the application; it is initialized but does nothing",
+          "declared": true,
+          "againstDeclined": false,
+          "correct": true
+        },
+        {
+          "what": "screen_oled_log_err helper + transmit result checks in generated app_driver.cpp (rate-limited once per 60 s)",
+          "declared": true,
+          "againstDeclined": false,
+          "correct": true
+        },
+        {
+          "what": "Rate limit on the SHT3x failure warning in generated control.cpp (first at WARN, then at most once per 60 s)",
+          "declared": true,
+          "againstDeclined": false,
+          "correct": true
+        },
+        {
+          "what": "Three duplicated '#include <driver/i2c_master.h>' lines in app_driver.cpp (from overlapping generator include slots)",
+          "declared": false,
+          "againstDeclined": false,
+          "correct": true
+        }
+      ],
+      "generatedEdits": [
+        {
+          "file": "firmware/components/app_driver/app_driver.cpp",
+          "what": "Added esp_timer.h, static screen_oled_log_err() (WARN, rate-limited once per 60 s) and checks on the i2c_master_transmit results in screen_oled_cmd (:107-108) and screen_oled_flush (:120-121); the panel write API returns void, so this is the only way to satisfy the spec's 'the serial log names the failed display write'",
+          "correct": true
+        },
+        {
+          "file": "firmware/components/app_logic/control.cpp",
+          "what": "In sht_sht3_poll_cb's failure branch, rate-limited the 'sht: SHT3x read failed' WARN to the first failure then at most once per 60 s (was one WARN per failed 2 s poll); message still contains 'SHT3x read failed' as the spec's bench check expects",
+          "correct": true
+        }
+      ],
+      "filesReviewed": [
+        "artifacts/spec.json",
+        "artifacts/diagram.json",
+        "artifacts/board.yaml",
+        "artifacts/000-product_details.json",
+        "artifacts/template.yaml",
+        "artifacts/002-code_writing.json",
+        "firmware/components/app_logic/app_logic.cpp",
+        "firmware/components/app_logic/control.cpp",
+        "firmware/components/app_logic/console.cpp",
+        "firmware/components/app_logic/diagnostics.cpp",
+        "firmware/components/app_logic/include/app_logic.h",
+        "firmware/components/app_logic/zc_behaviors.cpp",
+        "firmware/components/app_driver/app_driver.cpp",
+        "firmware/components/app_driver/app_driver_cb.cpp",
+        "firmware/components/app_driver/include/app_driver.h",
+        "firmware/components/app_driver/include/app_driver_types.h",
+        "firmware/components/app_config/include/app_config.h",
+        "firmware/components/app_console/app_console.cpp",
+        "firmware/components/app_console/include/app_console.h",
+        "firmware/components/app_utils/app_utils.cpp",
+        "firmware/components/app_utils/include/app_utils.h",
+        "firmware/components/gen_bmgr_codes/gen_board_periph_config.c",
+        "firmware/components/gen_bmgr_codes/gen_board_device_config.c",
+        "firmware/components/gen_bmgr_codes/gen_board_periph_handles.c",
+        "firmware/components/gen_bmgr_codes/gen_board_device_handles.c",
+        "firmware/components/gen_bmgr_codes/board_manager.defaults",
+        "firmware/components/app_logic/CMakeLists.txt",
+        "firmware/main/app_main.cpp",
+        "firmware/facts.yml",
+        "firmware/managed_components/espressif__esp_board_manager/src/esp_board_manager.c",
+        "firmware/managed_components/espressif__esp_board_manager/src/esp_board_periph.c",
+        "firmware/managed_components/espressif__esp_board_manager/peripherals/periph_i2c/periph_i2c.c"
+      ],
+      "notChecked": [
+        "Actual pixel output on a real SSD1306: the init sets 0x20,0x00 (horizontal addressing) while flush issues per-page 0xB0/0x00/0x10 commands (only meaningful in page mode); this is unmodified block-generated code and can only be settled on a panel.",
+        "The real measured redraw period (my ~2.1 s is read off the code and the block's own 100 ms-at-100-kHz fact); a scope/serial timestamp would confirm.",
+        "monitor_task stack headroom (3072 bytes) through screen_oled_show -> i2c_master_transmit with the 129-byte packet; needs a stack-high-water print or a longer run.",
+        "The microsecond window between the TEMP and HUMIDITY set_param calls (control.cpp:121-123) in which the display task could read a moved timestamp but the not-yet-updated humidity value (fresh uses OR of the two timestamps); too narrow to observe, would need instrumentation.",
+        "Whether i2c_master_transmit to an absent 0x3C returns quickly (address NACK) or blocks for the full 50 ms timeout, which decides whether an absent OLED delays boot noticeably."
+      ],
+      "deviceBehavior": {
+        "gpios": [
+          {
+            "pin": 18,
+            "function": "I2C port 0 SDA (SHT31-D), created by board manager peripheral i2c_zc_0 with internal pull-up"
+          },
+          {
+            "pin": 19,
+            "function": "I2C port 0 SCL (SHT31-D), board manager peripheral i2c_zc_0"
+          },
+          {
+            "pin": 21,
+            "function": "I2C port 1 SDA (SSD1306), board manager peripheral i2c_zc_1 with internal pull-up"
+          },
+          {
+            "pin": 22,
+            "function": "I2C port 1 SCL (SSD1306), board manager peripheral i2c_zc_1"
+          },
+          {
+            "pin": 0,
+            "function": "on-board BOOT button, input with pull-up, claimed by the board manager's boot_button device, no callbacks registered"
+          }
+        ],
+        "peripherals": [
+          "I2C master bus 0 (100 kHz per device) — SHT31-D 0x44, polled every 2000 ms by app_poll task",
+          "I2C master bus 1 (100 kHz per device) — SSD1306 0x3C, 128x64 frame flushed per redraw",
+          "NVS flash (boot counter 'app'/'bootcount', reset by factory_reset)",
+          "UART0 serial console (reboot, mem, factory_reset + uptime, chip, version, log, heap)",
+          "Task watchdog 10 s (composed behavior)"
+        ],
+        "bootSequence": [
+          "nvs_flash_init (erase+reinit on bad NVS)",
+          "esp_board_manager_init -> periph_i2c_init x2 (port 0 18/19, port 1 21/22) + gpio_boot_button",
+          "app_driver_init -> zc_screen_driver_init: attach SSD1306 on port 1 (0x3C), send init sequence, blank flush, log 'SSD1306 OLED screen: 128x64 ready'",
+          "zc_behaviors_init -> control_logic_init (attach SHT31 on port 0 0x44, app_driver_poll_every 2000 ms, first poll runs immediately), console command registration, boot reason/boot count/TWDT logs",
+          "app_driver_replay_on_register(true)",
+          "app_logic_init -> xTaskCreate monitor_display (priority 3, stack 3072), first draw at +500 ms then every ~2.1 s",
+          "zc_behaviors_start",
+          "app_console_init -> REPL prompt 'ZeroCode Temperature & Humidity Monitor> '",
+          "'ZeroCode AI firmware started'"
+        ],
+        "expectedLogPatterns": [
+          "app_driver: SSD1306 OLED screen: 128x64 ready",
+          "control: SHT3x sht: I2C port 0 addr 0x44",
+          "app_logic: Temperature/humidity monitor display task started (refresh 2000 ms)",
+          "control: sht: SHT3x read failed: <err> (first failure, then at most once per 60 s)",
+          "app_driver: SSD1306 screen: display write failed (command|page data): <err> (at most once per 60 s)",
+          "diagnostics: Boot reason: ... / Boot #N / Task watchdog enabled (10s timeout, panics on starvation)",
+          "app_console: Console ready. Type 'help' for commands.",
+          "app_main: ZeroCode AI firmware started"
+        ],
+        "cliCommands": [
+          "reboot",
+          "mem",
+          "factory_reset",
+          "uptime",
+          "chip",
+          "version",
+          "log <tag|*> <NONE|ERROR|WARN|INFO|DEBUG|VERBOSE>",
+          "heap"
+        ],
+        "notes": [
+          "Temperature/humidity are published as i16 hundredths into APP_DRIVER_PARAM_TEMP/HUMIDITY; app_driver.cpp's apply_param returns ESP_ERR_NOT_SUPPORTED for both (state-only params, no warning logged).",
+          "The display task decides 'no reading' from app_driver_param_written_us() moving between redraws; the timestamp is set on every set_param, including unchanged values (app_driver_cb.cpp), so a steady reading counts as live.",
+          "Both I2C buses are created by the board manager (the peripherals/i2c_bus driver_init slots are dropped for a board product); i2c_master_get_bus_handle(port) is the join used by control.cpp:46 and app_driver.cpp."
+        ]
+      }
+    }
+  }
+}

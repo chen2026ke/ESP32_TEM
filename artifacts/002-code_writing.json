@@ -1,0 +1,71 @@
+{
+  "agent": "code_writing",
+  "seq": 2,
+  "savedAt": "2026-12-17T10:00:28.331Z",
+  "report": {
+    "result": "pass",
+    "summary": "Standalone (frameworks: []) temp/humidity monitor firmware: SHT31-D polled every 2 s, SSD1306 redrawn every 2 s with T/H lines or '--' placeholders; builds and boots cleanly.",
+    "report": {
+      "features": {
+        "temp-humidity-sense": "drivers/sht3x (prefix SHT) on I2C port 0 (SDA GPIO18, SCL GPIO19, bus from board manager i2c_zc_0), address 0x44, 100 kHz, single-shot high-repeatability 0x2400 with CRC-8 check, polled every 2000 ms via app_driver_poll_every; temperature and humidity published as i16 x100 to APP_DRIVER_PARAM_TEMP / APP_DRIVER_PARAM_HUMIDITY.",
+        "oled-readout": "drivers/oled_ssd1306 (prefix SCREEN) on I2C port 1 (SDA GPIO21, SCL GPIO22, bus from board manager i2c_zc_1), address 0x3C, 100 kHz; 128x64 panel initialised in app_driver_init (SSD1306 init sequence, display on).",
+        "screen-layout": "app_logic.cpp monitor_task: every 2000 ms clears the 128x64 frame (screen_oled_fill 0,0,128,64,0), draws line 1 'T <temp>.d C' at (0,0) and line 2 'H <hum>.d %' at (0,16), both scale 2 (16x8 px per char, 5x7 font, 8 chars = 128 px, left-aligned), then screen_oled_show(). Values are rounded from hundredths to 0.1 (round half away from zero; negative temperatures print with a minus sign).",
+        "no_reading": "monitor_task compares app_driver_param_written_us(TEMP/HUMIDITY) against the previous tick: the SHT3x driver writes both params only on a successful read (the written timestamp advances even on unchanged values), so no move means the most recent read failed or none has happened yet -> draws 'T --.- C' and 'H --.- %'. First draw 500 ms after boot; retries every 2 s and shows values again on the first successful read.",
+        "usb-power": "No sleep, no dimming, no battery code; USB powered, always on (display stays on after init, backlight n/a on SSD1306).",
+        "local-only": "No network framework (frameworks: []), no Wi-Fi, no cloud, no app; the OLED is the only readout."
+      },
+      "pins": {
+        "0": "On-board BOOT button, claimed by the board manager (gpio_boot_button) and unused by the application",
+        "18": "I2C port 0 SDA (SHT31-D), configured by the board manager peripheral i2c_zc_0 (RTC-less master bus, internal pull-up enabled)",
+        "19": "I2C port 0 SCL (SHT31-D), configured by the board manager peripheral i2c_zc_0",
+        "21": "I2C port 1 SDA (SSD1306), configured by the board manager peripheral i2c_zc_1",
+        "22": "I2C port 1 SCL (SSD1306), configured by the board manager peripheral i2c_zc_1"
+      },
+      "decisions": [
+        "Display is redrawn by a dedicated app_logic task every 2000 ms, starting its first draw 500 ms after app_logic_init so the boot-time sensor poll (started in control_logic_init, takes ~16 ms) has landed; the 500 ms offset keeps later redraws just after each sensor poll.",
+        "Failure of the latest read is detected via app_driver_param_written_us() (the SHT3x driver has no status param; a failed read calls set_param for neither param, while a successful unchanged read still moves the written timestamp).",
+        "Failed SHT31 reads: logged with ESP_LOGW 'sht: SHT3x read failed: <err>' on the first failure and then at most once per 60 s (generated control.cpp poll callback edited for the rate limit).",
+        "Failed OLED writes: generated app_driver.cpp now checks the i2c_master_transmit result of every command / page-data transfer and logs ESP_LOGW 'SSD1306 screen: display write failed (...)' at most once per 60 s; the screen stays as it is and the sensor loop continues."
+      ],
+      "notBuilt": [],
+      "setup": "Nothing to configure: flash over USB, plug into 5 V USB power. The serial console on the board's USB port offers the built-in reboot, mem and factory_reset commands plus the firmware log. If the screen stays blank while the log shows good readings, the OLED may be strapped to 0x3D (spec bench check) — the firmware currently uses 0x3C.",
+      "added": [
+        "Composed behaviors (not in the spec, template baseline): console_uptime/chip_info/version/log_level/heap_stats console commands, boot_reason_logger, boot_count (NVS boot counter in namespace 'app' — the only NVS write the product does, spec says nothing is stored for the app), task_watchdog (10 s).",
+        "App logic logs one INFO line at task start ('Temperature/humidity monitor display task started (refresh 2000 ms)').",
+        "The board manager's boot_button driver is active because the ESP32-DevKitC declares it; the application does not use GPIO0."
+      ],
+      "generatedEdits": [
+        "firmware/components/app_driver/app_driver.cpp (generated): added esp_timer include, a rate-limited (once per 60 s) ESP_LOGW helper screen_oled_log_err, and error checks on the i2c_master_transmit calls in screen_oled_cmd and screen_oled_flush so a failed display write is named in the serial log.",
+        "firmware/components/app_logic/control.cpp (generated): in sht_sht3_poll_cb's failure branch, rate-limited the 'sht: SHT3x read failed' warning to the first failure at WARN then at most once per 60 s (was logged on every failed 2 s poll)."
+      ],
+      "templateApplied": true,
+      "blocks": [
+        "peripherals/i2c_bus",
+        "drivers/sht3x",
+        "peripherals/i2c_bus",
+        "drivers/oled_ssd1306",
+        "behaviors/console_uptime",
+        "behaviors/console_chip_info",
+        "behaviors/console_version",
+        "behaviors/console_log_level",
+        "behaviors/console_heap_stats",
+        "behaviors/boot_reason_logger",
+        "behaviors/boot_count",
+        "behaviors/task_watchdog"
+      ],
+      "filesCreated": [],
+      "filesModified": [
+        "firmware/components/app_logic/app_logic.cpp",
+        "firmware/components/app_logic/control.cpp",
+        "firmware/components/app_driver/app_driver.cpp"
+      ],
+      "managedComponents": [
+        "espressif/button (~4.2.0)",
+        "espressif/esp_board_manager (~0.7.6)"
+      ],
+      "changes": {
+        "brief: build without display framework, frameworks: []": "Changed: template.yaml already had frameworks: [] from the previous round; the full firmware is now written in components/app_logic/app_logic.cpp (2 s display task with 'T xx.x C' / 'H xx.x %' and '--.-' placeholders), generated control.cpp rate-limits the SHT3x failure warning, generated app_driver.cpp logs failed SSD1306 writes. Build (esp32) succeeded and the image booted to the console without crash."
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+schema: zc-board/1
+selected: esp32-devkitc
+chip: esp32
+bmgr:
+  board: esp32_devkitc
+  resolved_from: exact

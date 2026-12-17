@@ -1,0 +1,146 @@
+{
+  "agent": "code_review",
+  "seq": 5,
+  "savedAt": "2026-12-17T10:04:43.161Z",
+  "report": {
+    "result": "pass",
+    "summary": "All three previous warnings fixed in app_logic.cpp/app_driver.cpp (deadline-based 2000 ms redraw, age-based placeholder at 1.5 s, 'ready' only on successful init+flush); steady readings still display, no regression found.",
+    "report": {
+      "features": {
+        "temp-humidity-sense": {
+          "verdict": "works",
+          "path": "control.cpp:150 app_driver_poll_every(&sht_sht3_poll_cb, NULL, 2000) -> panel unchanged; first poll runs inside zc_behaviors_init before the display task exists"
+        },
+        "oled-readout": {
+          "verdict": "works",
+          "path": "app_driver.cpp:210 zc_screen_driver_init -> screen_i2c_attach(port 1, 0x3C) -> init sequence with init_err/flush_err tracking -> 'ready' only when both ESP_OK, else ESP_LOGE 'panel did not answer'"
+        },
+        "screen-layout": {
+          "verdict": "works",
+          "path": "app_logic.cpp:49 monitor_task: deadline-based loop (next_draw_us += 2000000 us), screen_oled_fill(0,0,128,64,0), screen_oled_text(0,0,2,line1), screen_oled_text(0,16,2,line2), screen_oled_show; placeholders 'T --.- C' / 'H --.- %' at app_logic.cpp:87-88 when age > 1.5 s"
+        },
+        "usb-power": {
+          "verdict": "works",
+          "path": "unchanged: no sleep/dimming code; display stays on (0xAF in init)"
+        },
+        "local-only": {
+          "verdict": "works",
+          "path": "unchanged: frameworks [], no network init"
+        }
+      },
+      "findings": [
+        {
+          "severity": "info",
+          "feature": "screen-layout",
+          "file": "firmware/components/app_logic/app_logic.cpp",
+          "line": 57,
+          "description": "Fixed 2 s cadence still has up to one tick of jitter: wait_ms is ceiled to ms then pdMS_TO_TICKS rounds down at 100 Hz, so a sleep can end just short of the deadline and a second 1-tick (10 ms) vTaskDelay follows. Redraw period is 2000-2010 ms; the ~500 ms display/poll offset leaves ~1 s of margin against READING_STALE_US, so the placeholder decision is unaffected.",
+          "failureScenario": "Steady operation: redraws land at ~0.5 s, 2.5 s, 4.51 s, ... (period 2000-2010 ms) instead of exactly 2000 ms; no visible effect and no drift relative to the poll because the deadline is absolute.",
+          "evidence": "app_logic.cpp:57-62 (wait_ms = (next_draw_us - now_us + 999)/1000; ticks = pdMS_TO_TICKS(wait_ms); vTaskDelay(ticks ? ticks : 1); continue) and sdkconfig CONFIG_FREERTOS_HZ=100.",
+          "suggestedChange": "No change required; period is within one FreeRTOS tick of 2000 ms."
+        }
+      ],
+      "additions": [],
+      "generatedEdits": [
+        {
+          "file": "firmware/components/app_driver/app_driver.cpp",
+          "what": "screen_oled_cmd and screen_oled_flush now return esp_err_t (first failure); zc_screen_driver_init logs 'SSD1306 OLED screen: 128x64 ready' only when the init sequence and blank flush both succeeded, else ESP_LOGE 'panel did not answer (...) — no ready: init ..., blank flush ...'; screen_oled_show checks the flush result. The drawing API still returns void, so this edit is needed to satisfy the spec's failure-mode logging.",
+          "correct": true
+        },
+        {
+          "file": "firmware/components/app_logic/app_logic.cpp",
+          "what": "Display loop rewritten to a deadline-based 2000 ms cadence and placeholder decided from age of the latest successful poll (READING_STALE_US 1.5 s, both written timestamps read via app_driver_param_written_us); no other logic changed.",
+          "correct": true
+        }
+      ],
+      "filesReviewed": [
+        "firmware/components/app_logic/app_logic.cpp",
+        "firmware/components/app_driver/app_driver.cpp",
+        "firmware/sdkconfig"
+      ],
+      "notChecked": [
+        "Real wall-clock cadence measured on hardware (my 2000-2010 ms is read off the code and CONFIG_FREERTOS_HZ=100); serial timestamps would confirm.",
+        "Actual panel behaviour at boot on an absent/wrong-address OLED (how fast i2c_master_transmit returns) — only the log lines can be inferred from the code."
+      ],
+      "previousFindings": [
+        {
+          "description": "Display redrawn every 2 s + draw time (~2.1 s), not every 2 s, causing drift against the 2 s sensor poll",
+          "fixed": true,
+          "evidence": "app_logic.cpp:53-78: deadline loop waits until next_draw_us (re-checks after vTaskDelay for pdMS_TO_TICKS rounding), then next_draw_us += DISPLAY_REFRESH_MS * 1000LL; overrun restarts from now (no burst). Draw time (~100 ms) now falls inside the 2000 ms period."
+        },
+        {
+          "description": "Placeholder decided by 'timestamp moved since previous redraw'; with two polls in one ~2.1 s display interval, a success followed by a failure showed the stale value instead of '--.-'",
+          "fixed": true,
+          "evidence": "app_logic.cpp:69-71: last_ok_us = max(temp_us, hum_us); fresh = temp_us > 0 && hum_us > 0 && (now_us - last_ok_us) <= READING_STALE_US (1500000). Success ~0.5 s old -> values; failed latest poll ~2.5 s old -> 'T --.- C' / 'H --.- %'. Steady unchanged readings stay fresh because app_driver_cb.cpp stamps s_param_written_us before dedup."
+        },
+        {
+          "description": "'SSD1306 OLED screen: 128x64 ready' logged unconditionally even when every panel write failed",
+          "fixed": true,
+          "evidence": "app_driver.cpp:104-133 screen_oled_cmd/flush return first esp_err_t; app_driver.cpp:225-240 zc_screen_driver_init logs ESP_LOGI 'ready' only when init_err == ESP_OK && flush_err == ESP_OK, otherwise ESP_LOGE 'panel did not answer ... — no ready: init ..., blank flush ...' (after the rate-limited 'display write failed' warning at :20-27)."
+        }
+      ],
+      "deviceBehavior": {
+        "gpios": [
+          {
+            "pin": 18,
+            "function": "I2C port 0 SDA (SHT31-D)"
+          },
+          {
+            "pin": 19,
+            "function": "I2C port 0 SCL (SHT31-D)"
+          },
+          {
+            "pin": 21,
+            "function": "I2C port 1 SDA (SSD1306)"
+          },
+          {
+            "pin": 22,
+            "function": "I2C port 1 SCL (SSD1306)"
+          },
+          {
+            "pin": 0,
+            "function": "on-board BOOT button, board manager input, unused by the application"
+          }
+        ],
+        "peripherals": [
+          "I2C bus 0 100 kHz SHT31-D 0x44, polled every 2000 ms",
+          "I2C bus 1 100 kHz SSD1306 0x3C, 1 KB frame flushed per redraw",
+          "NVS boot counter",
+          "UART0 console",
+          "task watchdog 10 s"
+        ],
+        "bootSequence": [
+          "nvs_flash_init",
+          "esp_board_manager_init (I2C 0 and 1, boot button)",
+          "app_driver_init: attach SSD1306, init sequence + blank flush; 'ready' only on full success, else ESP_LOGE 'panel did not answer'",
+          "zc_behaviors_init: SHT31 attach + first poll (immediate), console commands, diagnostics",
+          "app_logic_init: monitor_display task, first draw +500 ms, then fixed 2000 ms deadline cadence",
+          "app_console_init",
+          "'ZeroCode AI firmware started'"
+        ],
+        "expectedLogPatterns": [
+          "app_driver: SSD1306 OLED screen: 128x64 ready",
+          "app_driver: SSD1306 OLED screen: panel did not answer (<err>) — no 'ready': init <ok|failed>, blank flush <ok|failed>",
+          "control: SHT3x sht: I2C port 0 addr 0x44",
+          "app_logic: Temperature/humidity monitor display task started (refresh 2000 ms)",
+          "control: sht: SHT3x read failed: <err> (first failure, then at most once per 60 s)",
+          "app_driver: SSD1306 screen: display write failed (command|page data): <err> (at most once per 60 s)"
+        ],
+        "cliCommands": [
+          "reboot",
+          "mem",
+          "factory_reset",
+          "uptime",
+          "chip",
+          "version",
+          "log",
+          "heap"
+        ],
+        "notes": [
+          "Display cadence is a fixed 2000 ms deadline (draw time inside the period, restart from now on overrun); readings are fresh when max(TEMP, HUMIDITY) written_us is within 1.5 s of the draw, giving ~0.5 s age on success and ~2.5 s age after one failed poll.",
+          "check_code on the two changed files: no issues."
+        ]
+      }
+    }
+  }
+}

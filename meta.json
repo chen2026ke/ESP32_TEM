@@ -1,0 +1,13 @@
+{
+  "id": "esp32-i2csht31-i2c-mxra3qq2",
+  "name": "ESP32 I2CSHT31 I2C",
+  "description": "“我想基于 ESP32，制作一个温湿度监测仪，使用 I2C接口的SHT31 传感器采集温湿度，并通过 I2C 接口的 SSD1306 OLED 屏幕 实时显示数据。可以实现吗",
+  "chip": "esp32",
+  "frameworks": [
+    "display"
+  ],
+  "owner": "44e83438-40e1-70fe-db0a-765dd108ec65",
+  "createdAt": "2026-12-17T08:09:44.852Z",
+  "updatedAt": "2026-12-17T08:09:44.852Z",
+  "path": "quick"
+}

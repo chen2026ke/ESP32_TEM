@@ -1,0 +1,27 @@
+{
+  "agent": "product_description",
+  "seq": 7,
+  "savedAt": "2026-12-17T10:08:40.174Z",
+  "report": {
+    "result": "pass",
+    "summary": "ESP32-DevKitC temperature/humidity monitor: SHT31-D on I2C (GPIO18/19) read every 2 s, SSD1306 128x64 OLED on a second I2C bus (GPIO21/22) showing 'T 23.4 C' / 'H 45.2 %' refreshed every 2 s, standalone firmware (no framework), USB powered, fully local.",
+    "report": {
+      "checkOnYourBoard": [
+        "Flash over USB from Run → My board, plug in 5 V USB, and within ~2 s confirm the OLED shows 'T xx.x C' on line 1 and 'H xx.x %' on line 2.",
+        "Breathe on the SHT31-D: humidity should climb within a couple of seconds (refresh every 2 s).",
+        "If the screen stays blank while the log says 'SSD1306 OLED screen: 128x64 ready', your module may be at address 0x3D instead of 0x3C — tell me and the address changes.",
+        "If the screen shows 'T --.- C' / 'H --.- %' permanently, check the sensor's four wires (SDA→GPIO18, SCL→GPIO19, 3V3, GND) and the log line 'SHT3x read failed'."
+      ],
+      "unverified": [
+        "Exact 2 s redraw period (screen changes were seen within one cycle; the virtual OLED has no timestamp to time it).",
+        "The '--.-' placeholder and its recovery after a sensor fault — the virtual SHT31 cannot be faulted.",
+        "The OLED-absent path ('panel did not answer' log, screen keeps its last frame) — the virtual OLED cannot be disconnected.",
+        "Real pixel output on your actual SSD1306 panel and real SHT31 accuracy."
+      ],
+      "notFixed": [
+        "Review info findings left as they are: the persisted NVS boot counter from the standard boot_count behaviour (now recorded in the spec's expert_choices), and the fact that the rate-limited failure logging lives in generator-owned files (app_driver.cpp, control.cpp) and would need re-applying if the tree is regenerated from template.yaml.",
+        "The firmware runs with no framework (frameworks: []) because the display framework cannot drive an I2C SSD1306 OLED; this was your choice."
+      ]
+    }
+  }
+}

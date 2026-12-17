@@ -1,0 +1,57 @@
+{
+  "agent": "code_writing",
+  "seq": 1,
+  "savedAt": "2026-12-17T09:43:34.347Z",
+  "report": {
+    "result": "fail",
+    "summary": "Validator findings on frameworks for ESP32-DevKitC + SHT31-D + SSD1306; awaiting owner decision, no product firmware written.",
+    "report": {
+      "answers": {
+        "1_no_framework": "An empty list is required: `frameworks: []` is accepted and generates the tree with peripherals/i2c_bus (port 0, SDA18/SCL19), drivers/sht3x (0x44, 2000 ms), peripherals/i2c_bus (port 1, SDA21/SCL22) and drivers/oled_ssd1306 (0x3C), plus the console/boot/watchdog behaviors. Omitting the `frameworks` key entirely fails with: `apply_template failed (no files written — safe to fix and retry): product.frameworks is not iterable`.",
+        "2_frameworks_with_oled_driver_no_panel": "All of these validate and generate a tree with drivers/oled_ssd1306 and no panel block: matter, webui, mqtt, espnow, zigbee, sound, rainmaker, aws_iot, agents, ble_mesh, ble_hid, lm, ml, vision. Each produced the same three composition warnings only (TEMP/HUMIDITY published with no device_type consumer; gpio pin-compatibility warnings for other chips). audio fails (exact message below). Requirements beyond the board/sensor/OLED: matter = Wi-Fi/BLE commissioning and a Matter controller/phone app; webui = Wi-Fi (own AP or home network) and a browser on phone/PC, no cloud; mqtt = Wi-Fi plus an MQTT broker such as Home Assistant; espnow = no network infrastructure but a second ESP-NOW peer device; zigbee = a Zigbee coordinator/hub; sound = speaker/buzzer hardware, no network; rainmaker = Wi-Fi plus RainMaker cloud account and phone app; aws_iot = Wi-Fi plus AWS IoT Core account and certificates; agents = Wi-Fi plus agents.espressif.com cloud account; ble_mesh = BLE Mesh provisioner/app or peer; ble_hid = Bluetooth host (phone/PC); lm = no network and no extra hardware (on-device model); ml = no network and no extra hardware; vision = camera module hardware, no network.",
+        "3_display_framework_and_ssd1306": "Confirmed: no. With `frameworks: [display]` and drivers/oled_ssd1306 but no panel block, validation fails with: `apply_template failed (no files written — safe to fix and retry): product 'esp32-temp-humidity-monitor' uses the display framework but nothing provides a panel. Board 'esp32_devkitc' declares no display_lcd device, and the product instantiates no panel driver block.` The catalog has only these display panel blocks: drivers/display_ili9341_spi, drivers/display_st7789_spi, drivers/display_co5300_qspi, drivers/display_ek79007_mipi (all SPI/QSPI/MIPI), plus display_touch_ft5x06 / display_touch_cst9220. There is no panel block or config for an I2C SSD1306; drivers/oled_ssd1306 is a plain driver (clear/print/text API) and does not provide a display-framework panel. A board-declared display_lcd is the only other accepted panel source, and esp32_devkitc declares none."
+      },
+      "validatorMessages": {
+        "frameworksOmitted": "apply_template failed (no files written — safe to fix and retry): product.frameworks is not iterable",
+        "frameworksEmpty": "Accepted (tree generated).",
+        "frameworksDisplay": "apply_template failed (no files written — safe to fix and retry): product 'esp32-temp-humidity-monitor' uses the display framework but nothing provides a panel. Board 'esp32_devkitc' declares no display_lcd device, and the product instantiates no panel driver block.",
+        "frameworksAudio": "apply_template failed (no files written — safe to fix and retry): product 'esp32-temp-humidity-monitor' gets, from what its frameworks need, partition_table '8mb-voice', which needs 8 MB of flash, but board 'esp32_devkitc' has 4 MB (CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y in /opt/esp/boards/esp_boards/esp32_devkitc/sdkconfig.defaults.board). The board owns the flash size; pick a partition table that fits it, or a board with more flash.",
+        "otherFrameworks": "matter, webui, mqtt, espnow, zigbee, sound, rainmaker, aws_iot, agents, ble_mesh, ble_hid, lm, ml, vision: all accepted with drivers/oled_ssd1306 and no panel."
+      },
+      "features": {},
+      "pins": {
+        "18": "SHT31-D SDA on I2C port 0 (SENSOR_BUS)",
+        "19": "SHT31-D SCL on I2C port 0 (SENSOR_BUS)",
+        "21": "SSD1306 SDA on I2C port 1 (OLED_BUS)",
+        "22": "SSD1306 SCL on I2C port 1 (OLED_BUS)"
+      },
+      "decisions": [],
+      "notBuilt": [
+        "No product firmware written yet: awaiting the owner's decision after the display-framework conflict; template.yaml currently restored to the hardware composition with frameworks: [] so the tree is valid."
+      ],
+      "setup": "None yet; no product firmware is built.",
+      "added": [],
+      "generatedEdits": [],
+      "templateApplied": true,
+      "blocks": [
+        "peripherals/i2c_bus",
+        "drivers/sht3x",
+        "peripherals/i2c_bus",
+        "drivers/oled_ssd1306",
+        "behaviors/console_uptime",
+        "behaviors/console_chip_info",
+        "behaviors/console_version",
+        "behaviors/console_log_level",
+        "behaviors/console_heap_stats",
+        "behaviors/boot_reason_logger",
+        "behaviors/boot_count",
+        "behaviors/task_watchdog"
+      ],
+      "filesCreated": [],
+      "filesModified": [
+        "artifacts/template.yaml"
+      ],
+      "managedComponents": []
+    }
+  }
+}
